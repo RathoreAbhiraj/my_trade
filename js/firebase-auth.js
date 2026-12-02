@@ -21,6 +21,11 @@ const auth = firebase.auth();
 const db = firebase.firestore();
 const analytics = firebase.analytics();
 
+// Enable multi-tab & offline persistence for seamless cross-device sync
+db.enablePersistence({ synchronizeTabs: true }).catch(() => {
+    // Ignore if browser/multiple tabs restrict persistence
+});
+
 // Google Auth Provider
 const googleProvider = new firebase.auth.GoogleAuthProvider();
 googleProvider.addScope('email');
@@ -30,15 +35,14 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 // ── Cloud Firestore Sync Module ───────────────────────────────
 const CloudSync = {
     status: 'signed-out', // 'signed-out' | 'syncing' | 'synced' | 'error'
-    lastError: null,
     unsubscribe: null,
     isApplyingCloud: false,
     syncTimer: null,
     lastPushedAt: 0,
 
-    // Extract only trading data to store in Firestore per Gmail UID
+    // Extract only trading data to store in Firestore per Google UID
     getSyncablePayload(data) {
-        const clean = JSON.parse(JSON.stringify({
+        return JSON.parse(JSON.stringify({
             codeVault: data.codeVault || DEFAULT_DATA.codeVault,
             strategies: data.strategies || DEFAULT_DATA.strategies,
             backtests: data.backtests || DEFAULT_DATA.backtests,
@@ -50,7 +54,6 @@ const CloudSync = {
                 accounts: (data.brokerVault && data.brokerVault.accounts) || DEFAULT_DATA.brokerVault.accounts
             }
         }));
-        return clean;
     },
 
     // Apply downloaded cloud data to local state without triggering a re-upload loop
@@ -85,9 +88,8 @@ const CloudSync = {
     },
 
     // Update header sync indicator badge
-    setStatus(newStatus, errorMsg = null) {
+    setStatus(newStatus) {
         this.status = newStatus;
-        this.lastError = errorMsg;
         this.renderStatusBadge();
     },
 
@@ -98,23 +100,16 @@ const CloudSync = {
         if (this.status === 'synced') {
             badge.className = "hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition cursor-pointer";
             badge.innerHTML = `<i class="fas fa-cloud-check text-emerald-500"></i> <span>Synced</span>`;
-            badge.title = "All changes synced to your Google account. Click to sync now.";
+            badge.title = "Auto-synced across all devices with this Google account. Click to sync now.";
             badge.onclick = () => this.forceSync();
         } else if (this.status === 'syncing') {
             badge.className = "hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 transition";
             badge.innerHTML = `<i class="fas fa-rotate fa-spin text-indigo-500"></i> <span>Syncing...</span>`;
-            badge.title = "Syncing data with Firebase Cloud...";
+            badge.title = "Syncing data across devices...";
             badge.onclick = null;
-        } else if (this.status === 'error') {
-            badge.className = "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 hover:bg-amber-100 transition cursor-pointer";
-            badge.innerHTML = `<i class="fas fa-triangle-exclamation text-amber-500"></i> <span class="hidden sm:inline">Setup Sync</span>`;
-            badge.title = this.lastError || "Cloud sync needs Firestore enabled in Firebase Console. Click for setup guide.";
-            badge.onclick = () => this.openSetupModal();
         } else {
-            badge.className = "hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-700 hover:bg-gray-200 dark:hover:bg-gray-700 transition cursor-pointer";
-            badge.innerHTML = `<i class="fas fa-cloud text-gray-400"></i> <span>Sign in to Sync</span>`;
-            badge.title = "Sign in with Google to sync your data across all devices";
-            badge.onclick = () => App.openGoogleSignInModal();
+            badge.className = "hidden";
+            badge.onclick = null;
         }
     },
 
@@ -138,13 +133,15 @@ const CloudSync = {
                     App.showToast(`Synced data for ${firebaseUser.email}`, 'success');
                 }
             } else {
-                // First time logging into this Gmail -> upload local data to cloud
+                // First time using this Google account -> upload current data to cloud
                 await this.writeDocNow(firebaseUser, AppState.data);
                 this.setStatus('synced');
-                App.showToast('Initial data backed up to your Google account!', 'success');
+                if (window._freshGoogleLogin) {
+                    App.showToast(`Account synced for ${firebaseUser.email}`, 'success');
+                }
             }
 
-            // Attach live listener so edits on another device update here automatically
+            // Attach live listener so edits on any device update all devices with this account ID
             this.unsubscribe = docRef.onSnapshot((doc) => {
                 if (!doc.exists || doc.metadata.hasPendingWrites) return;
                 const cloudData = doc.data();
@@ -159,7 +156,7 @@ const CloudSync = {
                 this.lastPushedAt = cloudData.clientUpdatedAt || Date.now();
                 this.applyCloudPayload(cloudData.payload);
                 this.setStatus('synced');
-                App.showToast('Updated from another device', 'info');
+                App.showToast('Synced latest changes from another device', 'info');
             }, (err) => {
                 this.handleFirestoreError(err);
             });
@@ -178,7 +175,7 @@ const CloudSync = {
             clientUpdatedAt: now,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
             payload: this.getSyncablePayload(data)
-        }, { merge: true });
+        });
     },
 
     // Debounced push whenever AppState.saveData() runs
@@ -207,10 +204,7 @@ const CloudSync = {
 
     async forceSync() {
         const user = auth.currentUser;
-        if (!user) {
-            App.openGoogleSignInModal();
-            return;
-        }
+        if (!user) return;
         this.setStatus('syncing');
         try {
             await this.writeDocNow(user, AppState.data);
@@ -222,25 +216,8 @@ const CloudSync = {
     },
 
     handleFirestoreError(err) {
-        console.error('[MY TRADE] Firestore Sync Error:', err);
-        const msg = err && err.message ? err.message : 'Unable to reach Cloud Firestore';
-        this.setStatus('error', msg);
-        if (err && (err.code === 'permission-denied' || err.code === 'failed-precondition' || msg.includes('Cloud Firestore API'))) {
-            App.showToast('Firestore database needs to be enabled. Click "Setup Sync" in header.', 'warning');
-        } else {
-            App.showToast('Cloud sync failed: ' + msg, 'error');
-        }
-    },
-
-    openSetupModal() {
-        const modal = document.getElementById('modal-sync-help');
-        if (modal) {
-            const errEl = document.getElementById('sync-error-detail');
-            if (errEl) {
-                errEl.textContent = this.lastError || 'Firestore database not enabled or permission denied.';
-            }
-            modal.classList.remove('hidden');
-        }
+        console.warn('[MY TRADE] Cloud sync error:', err && err.message ? err.message : err);
+        this.setStatus('error');
     },
 
     stop(updateBadge = true) {
@@ -300,6 +277,14 @@ const FirebaseAuth = {
 
         auth.onAuthStateChanged(async (firebaseUser) => {
             if (firebaseUser) {
+                const lastUid = localStorage.getItem('mytrade_last_uid');
+                // Isolate account data if signing into a different Google account ID
+                if (lastUid && lastUid !== firebaseUser.uid) {
+                    AppState.data = JSON.parse(JSON.stringify(DEFAULT_DATA));
+                    App.refreshCurrentView();
+                }
+                localStorage.setItem('mytrade_last_uid', firebaseUser.uid);
+
                 // User is signed in - update AppState
                 AppState.data.user = {
                     isLoggedIn: true,
@@ -314,7 +299,7 @@ const FirebaseAuth = {
                 App.renderUserUI();
                 App.closeModal('modal-google-auth');
 
-                // Start Firestore cloud sync for this Gmail user
+                // Start Firestore cloud sync for this Google account ID across all devices
                 await CloudSync.initForUser(firebaseUser);
 
                 if (window._freshGoogleLogin) {
