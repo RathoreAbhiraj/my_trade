@@ -7,17 +7,20 @@ const AppState = {
         if (saved) {
             try {
                 this.data = JSON.parse(saved);
+                if (this.data.user && !this.data.user.uid) {
+                    this.data.user.isLoggedIn = false;
+                }
             } catch (e) {
                 console.error("Error loading saved data, using default data:", e);
                 this.data = JSON.parse(JSON.stringify(DEFAULT_DATA));
             }
         } else {
             this.data = JSON.parse(JSON.stringify(DEFAULT_DATA));
-            this.saveData();
+            this.saveLocalOnly();
         }
     },
 
-    saveData() {
+    saveLocalOnly() {
         try {
             localStorage.setItem('mytrade_data_v1', JSON.stringify(this.data));
         } catch (e) {
@@ -25,10 +28,28 @@ const AppState = {
         }
     },
 
-    resetAllData() {
+    saveData() {
+        this.saveLocalOnly();
+        if (typeof CloudSync !== 'undefined') {
+            CloudSync.pushToCloud();
+        }
+    },
+
+    async resetAllData() {
         if (confirm("Reset ALL data to initial sample data? This will overwrite changes.")) {
+            const existingUser = this.data.user;
             this.data = JSON.parse(JSON.stringify(DEFAULT_DATA));
-            this.saveData();
+            if (existingUser && existingUser.isLoggedIn && existingUser.uid) {
+                this.data.user = existingUser;
+            }
+            this.saveLocalOnly();
+            if (typeof FirebaseAuth !== 'undefined' && FirebaseAuth.getCurrentUser() && typeof CloudSync !== 'undefined') {
+                try {
+                    await CloudSync.writeDocNow(FirebaseAuth.getCurrentUser(), this.data);
+                } catch (e) {
+                    console.error("Error syncing reset data to cloud:", e);
+                }
+            }
             location.reload();
         }
     }
@@ -146,15 +167,16 @@ const App = {
 
     signOutGoogle() {
         if (typeof FirebaseAuth !== 'undefined') {
+            window._explicitSignOut = true;
             FirebaseAuth.signOut().then(() => {
                 AppState.data.user = { isLoggedIn: false };
-                AppState.saveData();
+                AppState.saveLocalOnly();
                 this.renderUserUI();
                 this.showToast('Signed out of Google account.', 'info');
             });
         } else {
             AppState.data.user.isLoggedIn = false;
-            AppState.saveData();
+            AppState.saveLocalOnly();
             this.renderUserUI();
             this.showToast('Signed out.', 'info');
         }
@@ -197,6 +219,13 @@ const App = {
         }
 
         // Module-specific render hooks
+        this.refreshCurrentView();
+
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+
+    refreshCurrentView() {
+        const tabName = this.currentTab;
         if (tabName === 'dashboard') {
             this.renderDashboard();
         } else if (tabName === 'journal') {
@@ -212,8 +241,6 @@ const App = {
         } else if (tabName === 'broker') {
             BrokerVault.init();
         }
-
-        window.scrollTo({ top: 0, behavior: 'smooth' });
     },
 
     // Dashboard Overview Rendering

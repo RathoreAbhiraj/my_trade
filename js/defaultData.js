@@ -1,9 +1,9 @@
 // Default Mock Data for MY TRADE
 const DEFAULT_DATA = {
     user: {
-        isLoggedIn: true,
-        name: "Rohan Trader",
-        email: "rohan.trader@gmail.com",
+        isLoggedIn: false,
+        name: "Trader",
+        email: "",
         avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80",
         role: "Algo & Discretionary Trader"
     },
