@@ -59,16 +59,16 @@ const BrokerVault = {
     changePin(currentPin, newPin) {
         const curHash = this.hashPin(currentPin);
         if (curHash !== AppState.data.brokerVault.masterPinHash) {
-            App.showToast("Current PIN is incorrect!", "error");
+            App.showToast("Current Password / PIN is incorrect!", "error");
             return false;
         }
         if (!newPin || newPin.length < 4) {
-            App.showToast("New Master PIN must be at least 4 characters!", "warning");
+            App.showToast("New Master Password / PIN must be at least 4 characters!", "warning");
             return false;
         }
         AppState.data.brokerVault.masterPinHash = this.hashPin(newPin);
         AppState.saveData();
-        App.showToast("Master PIN updated successfully! Remember it.", "success");
+        App.showToast("Custom Master Password / PIN saved!", "success");
         return true;
     },
 
@@ -134,18 +134,21 @@ const BrokerVault = {
                         </div>
                     </div>
                     
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
                         ${unlocked ? `
                             <button onclick="BrokerVault.lock()" class="px-4 py-2 text-sm font-medium bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-xl transition flex items-center gap-2">
                                 <i class="fas fa-lock"></i> Lock Vault
                             </button>
                             <button onclick="BrokerVault.openChangePinModal()" class="px-4 py-2 text-sm font-medium bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-xl transition flex items-center gap-2">
-                                <i class="fas fa-key"></i> Change Master PIN
+                                <i class="fas fa-key"></i> Customize Password / PIN
                             </button>
                             <button onclick="BrokerVault.openAccountModal()" class="px-4 py-2 text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm transition flex items-center gap-2">
                                 <i class="fas fa-plus"></i> Add Broker
                             </button>
                         ` : `
+                            <button onclick="BrokerVault.openChangePinModal()" class="px-4 py-2.5 text-sm font-medium bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-xl transition flex items-center gap-2">
+                                <i class="fas fa-key"></i> Customize Password / PIN
+                            </button>
                             <button onclick="BrokerVault.openUnlockModal()" class="px-5 py-2.5 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow transition flex items-center gap-2">
                                 <i class="fas fa-unlock"></i> Unlock with Master PIN
                             </button>
