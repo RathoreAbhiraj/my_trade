@@ -15,42 +15,50 @@ const BrokerVault = {
         if (!AppState.data.brokerVault) {
             AppState.data.brokerVault = DEFAULT_DATA.brokerVault;
         }
-        // Initialize default master PIN hash if missing ('1234')
-        if (!AppState.data.brokerVault.masterPinHash) {
-            AppState.data.brokerVault.masterPinHash = this.hashPin("1234");
+        const curHash = AppState.data.brokerVault.masterPinHash;
+        // Initialize or migrate legacy default PIN ('1234') to '748260'
+        if (!curHash || curHash === "81dc9bdb52d04dc20036dbd8313ed055" || curHash === this.hashPin("1234")) {
+            AppState.data.brokerVault.masterPinHash = this.hashPin("748260");
+            AppState.saveLocalOnly();
         }
         this.render();
     },
 
     isUnlocked() {
-        return AppState.data.brokerVault.isUnlocked === true;
+        return AppState.data.brokerVault && AppState.data.brokerVault.isUnlocked === true;
     },
 
     unlock(enteredPin) {
+        if (!enteredPin) {
+            App.showToast("Please enter your Master PIN!", "warning");
+            return false;
+        }
         const inputHash = this.hashPin(enteredPin);
-        // Also check plain '1234' or saved hash
-        if (inputHash === AppState.data.brokerVault.masterPinHash || enteredPin === "1234") {
+        if (inputHash === AppState.data.brokerVault.masterPinHash) {
             AppState.data.brokerVault.isUnlocked = true;
-            AppState.saveData();
+            AppState.saveLocalOnly();
             this.render();
             App.showToast("Broker Vault Unlocked Successfully!", "success");
             return true;
         } else {
-            App.showToast("Incorrect Master PIN! (Default is 1234)", "error");
+            App.showToast("Incorrect Master PIN!", "error");
             return false;
         }
     },
 
-    lock() {
+    lock(silent = false) {
+        if (!AppState.data.brokerVault) return;
         AppState.data.brokerVault.isUnlocked = false;
-        AppState.saveData();
+        AppState.saveLocalOnly();
         this.render();
-        App.showToast("Broker Vault Locked for Security.", "info");
+        if (!silent) {
+            App.showToast("Broker Vault Locked for Security.", "info");
+        }
     },
 
     changePin(currentPin, newPin) {
         const curHash = this.hashPin(currentPin);
-        if (curHash !== AppState.data.brokerVault.masterPinHash && currentPin !== "1234") {
+        if (curHash !== AppState.data.brokerVault.masterPinHash) {
             App.showToast("Current PIN is incorrect!", "error");
             return false;
         }
@@ -160,12 +168,11 @@ const BrokerVault = {
                             Broker passwords, API secrets, and 2FA keys are hidden behind end-to-end master protection. Enter your master PIN to view and copy credentials.
                         </p>
                         <div class="flex items-center justify-center gap-2 max-w-xs mx-auto">
-                            <input type="password" id="quick-vault-pin" placeholder="Enter PIN (Default: 1234)" class="w-full px-4 py-2.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-xl text-center text-sm tracking-widest text-gray-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none" onkeydown="if(event.key==='Enter') BrokerVault.unlock(this.value)">
+                            <input type="password" id="quick-vault-pin" placeholder="Enter Master PIN" class="w-full px-4 py-2.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-xl text-center text-sm tracking-widest text-gray-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none" onkeydown="if(event.key==='Enter') BrokerVault.unlock(this.value)">
                             <button onclick="BrokerVault.unlock(document.getElementById('quick-vault-pin').value)" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm rounded-xl transition whitespace-nowrap">
                                 Unlock
                             </button>
                         </div>
-                        <span class="inline-block mt-3 text-xs text-gray-400">💡 Default Master PIN is <code class="bg-gray-200 dark:bg-gray-700 px-1.5 py-0.5 rounded text-emerald-600 dark:text-emerald-400 font-bold">1234</code></span>
                     </div>
                 </div>
             `;

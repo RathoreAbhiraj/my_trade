@@ -10,6 +10,9 @@ const AppState = {
                 if (this.data.user && !this.data.user.uid) {
                     this.data.user.isLoggedIn = false;
                 }
+                if (this.data.brokerVault) {
+                    this.data.brokerVault.isUnlocked = false;
+                }
             } catch (e) {
                 console.error("Error loading saved data, using default data:", e);
                 this.data = JSON.parse(JSON.stringify(DEFAULT_DATA));
@@ -194,6 +197,9 @@ const App = {
     },
 
     switchTab(tabName) {
+        if (tabName !== 'broker' && typeof BrokerVault !== 'undefined' && BrokerVault.isUnlocked()) {
+            BrokerVault.lock(true);
+        }
         this.currentTab = tabName;
 
         // Update nav buttons

@@ -66,8 +66,12 @@ const CloudSync = {
             if (payload.vpsServers) AppState.data.vpsServers = payload.vpsServers;
             if (payload.journalTrades) AppState.data.journalTrades = payload.journalTrades;
             if (payload.brokerVault) {
+                let cloudPinHash = payload.brokerVault.masterPinHash || DEFAULT_DATA.brokerVault.masterPinHash;
+                if (cloudPinHash === "81dc9bdb52d04dc20036dbd8313ed055" || cloudPinHash === "hash_170842") {
+                    cloudPinHash = DEFAULT_DATA.brokerVault.masterPinHash;
+                }
                 AppState.data.brokerVault = {
-                    masterPinHash: payload.brokerVault.masterPinHash || DEFAULT_DATA.brokerVault.masterPinHash,
+                    masterPinHash: cloudPinHash,
                     isUnlocked: currentUnlock,
                     accounts: payload.brokerVault.accounts || []
                 };

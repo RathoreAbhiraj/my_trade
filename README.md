@@ -29,7 +29,7 @@
 
 ### 5. 🔐 Master Password Protected Broker Vault
 - Secure vault for storing multi-broker accounts: **Zerodha Kite**, **Exness MT5**, **Interactive Brokers (IBKR)**, **Binance Futures**.
-- **Master PIN Protection** (Default PIN: `1234`):
+- **Master PIN Protection** (Auto-locks when switching sections):
   - Passwords and API secrets are masked behind security layers until authenticated.
   - One-click password visibility toggle and instant copy to clipboard.
   - Ability to change Master PIN anytime.

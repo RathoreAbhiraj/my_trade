@@ -511,7 +511,7 @@ fi`
         }
     ],
     brokerVault: {
-        masterPinHash: "81dc9bdb52d04dc20036dbd8313ed055", // MD5 or simple hash of '1234'
+        masterPinHash: "hash_60d18791",
         isUnlocked: false,
         accounts: [
             {
